@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Five Nights at ASC</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #111a2b;
+      --panel-soft: #1a2840;
+      --text: #e5edff;
+      --danger: #ff5470;
+      --warn: #ffd166;
+      --ok: #7ae582;
+      --accent: #4dabf7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: #02050b;
+      color: var(--text);
+    }
+
+    .game {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #060d18;
+      position: relative;
+    }
+
+    .hud-time {
+      position: absolute;
+      top: 18px;
+      right: 24px;
+      z-index: 8;
+      text-align: right;
+      color: #f5f5f5;
+      text-shadow: 0 2px 7px rgba(0, 0, 0, 0.95);
+      font-family: Arial, Helvetica, sans-serif;
+      line-height: 1.1;
+    }
+    .hud-time .clock {
+      font-size: clamp(16px, 2.5vw, 26px);
+      font-weight: 700;
+    }
+    .hud-time .night {
+      font-size: clamp(11px, 1.3vw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .viewport {
+      height: 100%;
+      width: 100%;
+      position: relative;
+      background: #050b16;
+    }
+
+    .office, .cams {
+      border-radius: 0;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+
+    .room-title {
+      display: none;
+    }
+
+    .room-scene {
+      height: 100vh;
+      position: relative;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      line-height: 1.5;
+      padding: 120px 32px 130px;
+      background: #0f1a2d;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      color: #edf3ff;
+      font-size: clamp(18px, 2vw, 24px);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+    }
+    .room-scene::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.03) 0px,
+        rgba(255, 255, 255, 0.03) 2px,
+        rgba(0, 0, 0, 0.02) 4px,
+        rgba(0, 0, 0, 0.02) 6px
+      );
+      mix-blend-mode: soft-light;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+    .room-scene::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      background: radial-gradient(circle at 20% 20%, rgba(255, 0, 40, 0.05), transparent 35%),
+        radial-gradient(circle at 80% 70%, rgba(0, 140, 255, 0.06), transparent 40%);
+      mix-blend-mode: screen;
+      opacity: 0.6;
+      pointer-events: none;
+      animation: vhsDrift 2.6s infinite steps(2, end);
+    }
+    .game.cams-up .room-scene {
+      filter: saturate(0.82) contrast(1.06) brightness(0.9);
+    }
+    .antagonist-dot {
+      position: absolute;
+      width: clamp(24px, 2.8vw, 40px);
+      height: clamp(24px, 2.8vw, 40px);
+      border-radius: 50%;
+      background: #050505;
+      border: 2px solid #1a1a1a;
+      box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.45), 0 0 18px rgba(0, 0, 0, 0.9);
+      transform: translate(-50%, -50%);
+      display: none;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .cams {
+      position: absolute;
+      right: 36px;
+      bottom: 102px;
+      width: min(290px, 42vw);
+      border: 1px solid rgba(220, 220, 220, 0.4);
+      background: rgba(7, 14, 27, 0.72);
+      border-radius: 10px;
+      padding: 9px;
+      z-index: 6;
+      display: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+    }
+    .cam-map {
+      position: relative;
+      width: 100%;
+      min-height: 200px;
+      border-radius: 8px;
+      border: 1px solid #8f8f8f;
+      background: linear-gradient(rgba(12, 16, 24, 0.95), rgba(6, 8, 12, 0.95));
+      overflow: hidden;
+    }
+    .cam-map::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.04) 0px,
+        rgba(255, 255, 255, 0.04) 2px,
+        rgba(0, 0, 0, 0.03) 3px,
+        rgba(0, 0, 0, 0.03) 5px
+      );
+      pointer-events: none;
+    }
+    .cam-hotspot {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1px solid #9ec6ff;
+      background: rgba(39, 88, 159, 0.72);
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 0 3px rgba(11, 19, 33, 0.7);
+    }
+    .cam-hotspot:hover {
+      filter: brightness(1.15);
+    }
+    .cam-hotspot.active {
+      border-color: #d8e9ff;
+      background: rgba(99, 162, 255, 0.95);
+    }
+
+    .game.cams-up .cams {
+      display: block;
+    }
+    .cam-record {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      z-index: 7;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #d7d7d7;
+      font-size: 12px;
+      font-weight: 700;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+      display: none;
+    }
+    .cam-record::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #d70000;
+      display: inline-block;
+      margin-right: 7px;
+      box-shadow: 0 0 8px rgba(215, 0, 0, 0.9);
+      vertical-align: middle;
+    }
+    .game.cams-up .cam-record {
+      display: block;
+    }
+
+    .controls {
+      position: absolute;
+      right: 24px;
+      bottom: 150px;
+      z-index: 5;
+      display: grid;
+      gap: 8px;
+      width: 76px;
+    }
+
+    button.control {
+      border: 1px solid #777;
+      border-radius: 2px;
+      background: linear-gradient(#2a2a2a, #131313);
+      color: #efefef;
+      padding: 8px 4px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    button.control:hover { filter: brightness(1.1); }
+    button.control.on {
+      border-color: #ff4242;
+      background: linear-gradient(#6b1d1d, #350d0d);
+    }
+    #restartBtn { display: none; }
+    #toggleCams {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      width: min(240px, 40vw);
+      z-index: 7;
+      border-radius: 5px;
+      border-color: #bfbfbf;
+    }
+
+    .log {
+      position: absolute;
+      left: 16px;
+      top: 12px;
+      z-index: 5;
+      font-size: 11px;
+      padding: 5px 8px;
+      color: #b8cbef;
+      max-width: min(48vw, 420px);
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(84, 111, 155, 0.35);
+      border-radius: 4px;
+      opacity: 0.7;
+    }
+    .hud-power {
+      position: absolute;
+      left: 14px;
+      bottom: 22px;
+      z-index: 8;
+      color: #e8e8e8;
+      font-family: Arial, Helvetica, sans-serif;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+      font-size: 12px;
+    }
+    .hud-power .line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .usage-bars {
+      display: flex;
+      gap: 3px;
+      height: 14px;
+      align-items: flex-end;
+    }
+    .usage-bars span {
+      width: 11px;
+      height: 100%;
+      border: 1px solid #111;
+      background: rgba(40, 45, 40, 0.55);
+    }
+    .usage-bars span.on {
+      background: linear-gradient(#42e56c, #198d3b);
+      box-shadow: 0 0 8px rgba(66, 229, 108, 0.6);
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: rgba(4, 8, 15, 0.87);
+      padding: 20px;
+    }
+    .overlay.show { display: grid; }
+    .jumpscare-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      z-index: 30;
+      background: #000;
+      overflow: hidden;
+    }
+    .jumpscare-overlay.show {
+      display: grid;
+      animation: jumpFlash 0.12s steps(2, end) infinite;
+    }
+    .jumpscare-face {
+      width: min(66vmin, 420px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, #0c0c0c 0 56%, #000 72%);
+      box-shadow: 0 0 0 10px rgba(0, 0, 0, 0.7), 0 0 80px rgba(255, 255, 255, 0.25);
+      transform: scale(0.4);
+      animation: jumpIn 1s ease-out forwards;
+      position: relative;
+    }
+    .jumpscare-face::before,
+    .jumpscare-face::after {
+      content: "";
+      position: absolute;
+      top: 34%;
+      width: 16%;
+      height: 16%;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.75);
+    }
+    .jumpscare-face::before { left: 24%; }
+    .jumpscare-face::after { right: 24%; }
+
+    .card {
+      width: min(520px, 100%);
+      background: #111d32;
+      border: 1px solid #3a5383;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+    }
+    .card h2 { margin-top: 0; }
+    .card p { color: #c5d8fa; }
+    .menu-overlay {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: start;
+      align-content: center;
+      background: #000;
+      z-index: 20;
+      padding: 40px 60px;
+      overflow: hidden;
+    }
+    .menu-overlay::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.11) 0px,
+        rgba(255, 255, 255, 0.11) 1px,
+        rgba(0, 0, 0, 0.14) 2px,
+        rgba(0, 0, 0, 0.14) 4px
+      );
+      opacity: 0.35;
+      pointer-events: none;
+      animation: menuScanMove 4s linear infinite;
+    }
+    .menu-overlay::after {
+      content: "";
+      position: absolute;
+      inset: -6%;
+      background:
+        radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.05), transparent 42%),
+        repeating-linear-gradient(
+          90deg,
+          rgba(255, 0, 0, 0.025) 0 2px,
+          rgba(0, 255, 255, 0.02) 2px 4px,
+          rgba(0, 0, 0, 0) 4px 6px
+        );
+      mix-blend-mode: screen;
+      pointer-events: none;
+      animation: menuJitter 120ms steps(2, end) infinite;
+    }
+    .menu-card {
+      width: min(420px, 90vw);
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      text-align: left;
+      box-shadow: none;
+      position: relative;
+      z-index: 1;
+      color: #f0f0f0;
+      font-family: "Courier New", Courier, monospace;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
+    .menu-card h1 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 5vw, 48px);
+      letter-spacing: 1px;
+      line-height: 1;
+      text-transform: none;
+      color: #f6f6f6;
+      text-shadow: 0 0 8px rgba(255, 255, 255, 0.18);
+    }
+    .menu-card p {
+      margin: 0 0 18px;
+      color: #b7b7b7;
+      font-size: 13px;
+      max-width: 320px;
+    }
+    .menu-buttons {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .menu-btn {
+      width: fit-content;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: #f1f1f1;
+      padding: 2px 6px;
+      cursor: pointer;
+      font-size: 25px;
+      font-weight: 400;
+      letter-spacing: 0;
+      text-transform: none;
+      font-family: "Courier New", Courier, monospace;
+      text-align: left;
+    }
+    .menu-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .menu-btn.active::before {
+      content: ">> ";
+      color: #ffffff;
+    }
+    .menu-btn.dim {
+      color: #c8c8c8;
+      opacity: 0.9;
+    }
+    .menu-flicker {
+      animation: menuTextFlicker 1.5s steps(2, end) infinite;
+    }
+    .menu-footer {
+      font-size: 11px;
+      color: #9c9c9c;
+      opacity: 0.7;
+      letter-spacing: 0.4px;
+    }
+    .intro-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: #000;
+      z-index: 21;
+    }
+    .intro-overlay.show { display: grid; }
+    .intro-overlay.intro-backdrop-only .intro-card {
+      visibility: hidden;
+      opacity: 0;
+      animation: none;
+    }
+    .newspaper-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background: #0c0c0c;
+      z-index: 22;
+      padding: 0;
+      margin: 0;
+      opacity: 1;
+      transition: opacity 0.7s ease;
+      overflow: hidden;
+    }
+    .newspaper-overlay.show {
+      display: block;
+    }
+    .newspaper-overlay.fade-out {
+      opacity: 0;
+    }
+    .newspaper-img {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      filter: contrast(1.04);
+      animation: newspaperIn 0.6s ease-out forwards;
+    }
+    @keyframes newspaperIn {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    .intro-card {
+      text-align: center;
+      color: #fff;
+      font-family: Arial, Helvetica, sans-serif;
+      text-shadow: 0 2px 8px rgba(255, 255, 255, 0.15);
+    }
+    .intro-overlay.show:not(.intro-backdrop-only) .intro-card {
+      animation: fadeInOut 2.8s ease forwards;
+    }
+    .intro-card .big {
+      font-size: clamp(32px, 6vw, 64px);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .intro-card .small {
+      font-size: clamp(18px, 3vw, 32px);
+      font-weight: 700;
+    }
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: scale(0.98); }
+      15% { opacity: 1; transform: scale(1); }
+      80% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.02); }
+    }
+    @keyframes vhsDrift {
+      0% { transform: translateX(0); }
+      25% { transform: translateX(1px); }
+      50% { transform: translateX(-1px); }
+      75% { transform: translateX(0.5px); }
+      100% { transform: translateX(0); }
+    }
+    @keyframes menuJitter {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(1px, 0); }
+      50% { transform: translate(-1px, 1px); }
+      75% { transform: translate(0, -1px); }
+      100% { transform: translate(0, 0); }
+    }
+    @keyframes menuScanMove {
+      from { background-position-y: 0; }
+      to { background-position-y: 160px; }
+    }
+    @keyframes menuTextFlicker {
+      0%, 19%, 21%, 60%, 62%, 100% { opacity: 1; }
+      20%, 61% { opacity: 0.65; }
+    }
+    @keyframes jumpIn {
+      0% { transform: scale(0.25) rotate(-6deg); }
+      60% { transform: scale(1.08) rotate(1deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes jumpFlash {
+      0% { background: #000; }
+      50% { background: #1a0000; }
+      100% { background: #000; }
+    }
+  </style>
+</head>
+<body>
+  <div id="menuOverlay" class="menu-overlay">
+    <div class="menu-card menu-flicker">
+      <h1>Five Nights<br>at ASC</h1>
+      <div class="menu-buttons">
+        <button id="startNightBtn" class="menu-btn active">New Game</button>
+        <button id="continueBtn" class="menu-btn dim">Continue</button>
+      </div>
+      <div class="menu-footer">v 1.0.0</div>
+    </div>
+  </div>
+  <div id="newspaperOverlay" class="newspaper-overlay" aria-hidden="true">
+    <img id="newspaperImg" class="newspaper-img" alt="" />
+  </div>
+  <div id="introOverlay" class="intro-overlay">
+    <div class="intro-card">
+      <div class="big">12 AM</div>
+      <div class="small">Night 1</div>
+    </div>
+  </div>
+  <main class="game">
+    <section class="hud-time">
+      <div id="timeDisplay" class="clock">12 AM</div>
+      <div class="night">Night 1</div>
+    </section>
+
+    <section class="viewport">
+      <article class="office">
+        <h3 id="viewTitle" class="room-title"></h3>
+        <div id="viewText" class="room-scene">
+          <div class="cam-record">REC</div>
+          <div id="antagonistDot" class="antagonist-dot"></div>
+        </div>
+      </article>
+      <aside class="cams">
+        <div id="camMap" class="cam-map">
+          <button class="cam-hotspot" data-room="School Gate" style="left:20%; top:22%;" title="School Gate"></button>
+          <button class="cam-hotspot" data-room="Hallway" style="left:49%; top:26%;" title="Hallway"></button>
+          <button class="cam-hotspot" data-room="Library" style="left:72%; top:22%;" title="Library"></button>
+          <button class="cam-hotspot" data-room="Science Lab" style="left:27%; top:56%;" title="Science Lab"></button>
+          <button class="cam-hotspot" data-room="Classroom" style="left:52%; top:60%;" title="Classroom"></button>
+          <button class="cam-hotspot" data-room="Gym Entrance" style="left:76%; top:56%;" title="Gym Entrance"></button>
+          <button class="cam-hotspot" data-room="Outside Office" style="left:50%; top:84%;" title="Outside Office"></button>
+        </div>
+      </aside>
+    </section>
+
+    <section class="controls">
+      <button id="toggleCams" class="control">Raise Camera Monitor</button>
+      <button id="toggleDoor" class="control">Door</button>
+      <button id="toggleLight" class="control">Light</button>
+      <button id="restartBtn" class="control">Restart Night</button>
+    </section>
+
+    <section class="hud-power">
+      <div class="line">Power left: <span id="powerDisplay">100%</span></div>
+      <div class="line">
+        <span>Usage:</span>
+        <div id="usageBars" class="usage-bars">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="line">Door: <span id="doorDisplay">OPEN</span></div>
+      <div class="line">Light: <span id="lightDisplay">OFF</span></div>
+    </section>
+
+    <div id="log" class="log"></div>
+  </main>
+
+  <div id="overlay" class="overlay">
+    <div class="card">
+      <h2 id="resultTitle"></h2>
+      <p id="resultText"></p>
+      <button id="resultRestart" class="control">Play Again</button>
+    </div>
+  </div>
+  <div id="jumpscareOverlay" class="jumpscare-overlay">
+    <div class="jumpscare-face"></div>
+  </div>
+  <audio id="bgAmbience" loop playsinline preload="auto"></audio>
+
+  <script>
+    const rooms = [
+      "School Gate",
+      "Hallway",
+      "Library",
+      "Science Lab",
+      "Classroom",
+      "Gym Entrance",
+      "Outside Office",
+      "Security Office"
+    ];
+
+    const camRooms = rooms.slice(0, rooms.length - 1);
+    const hourMarks = ["12 AM", "1 AM", "2 AM", "3 AM", "4 AM", "5 AM", "6 AM"];
+    const ambienceMp3Url = "assets/ambience.mp3";
+    const imagePaths = {
+      officeNow: "assets/office_now.png",
+      schoolA: "assets/school_a.png",
+      schoolB: "assets/school_b.png",
+      labA: "assets/lab_a.png",
+      hall: "assets/hall.png",
+      labB: "assets/lab_b.png",
+      newspaper: "assets/newspaper.png"
+    };
+    const roomBackgrounds = {
+      "School Gate": imagePaths.schoolA,
+      "Hallway": imagePaths.hall,
+      "Library": imagePaths.schoolB,
+      "Science Lab": imagePaths.labB,
+      "Classroom": imagePaths.labA,
+      "Gym Entrance": imagePaths.schoolA,
+      "Outside Office": imagePaths.schoolB,
+      "Security Office": imagePaths.hall
+    };
+    /** Same image file can be reused; color grade per room so cameras do not look identical. */
+    const roomCameraColorGrade = {
+      "School Gate": "rgba(255, 220, 180, 0.12)",
+      "Gym Entrance": "rgba(90, 60, 140, 0.28)",
+      "Library": "rgba(200, 230, 255, 0.1)",
+      "Outside Office": "rgba(40, 70, 120, 0.35)",
+      "Hallway": "rgba(255, 255, 255, 0.04)",
+      "Science Lab": "rgba(180, 255, 220, 0.08)",
+      "Classroom": "rgba(255, 200, 160, 0.1)",
+      "Security Office": "rgba(255, 245, 200, 0.06)"
+    };
+    const roomDotPositions = {
+      "School Gate": { x: 0.26, y: 0.62 },
+      "Hallway": { x: 0.58, y: 0.5 },
+      "Library": { x: 0.72, y: 0.58 },
+      "Science Lab": { x: 0.42, y: 0.56 },
+      "Classroom": { x: 0.63, y: 0.62 },
+      "Gym Entrance": { x: 0.77, y: 0.54 },
+      "Outside Office": { x: 0.51, y: 0.67 },
+      "Security Office": { x: 0.5, y: 0.64 }
+    };
+
+    const state = {
+      minute: 0,
+      power: 100,
+      doorClosed: false,
+      lightOn: false,
+      camsUp: false,
+      selectedCam: camRooms[0],
+      antagonistIndex: 0,
+      running: true,
+      introPlaying: false,
+      inJumpscare: false,
+      tickTimer: null,
+      aiTimer: null,
+      scareTimer: null
+    };
+
+    const audioState = {
+      ctx: null,
+      master: null,
+      ambientGain: null,
+      ambienceNoiseGain: null,
+      stingerTimer: null
+    };
+
+    const ui = {
+      game: document.querySelector(".game"),
+      time: document.getElementById("timeDisplay"),
+      power: document.getElementById("powerDisplay"),
+      usageBars: [...document.querySelectorAll("#usageBars span")],
+      door: document.getElementById("doorDisplay"),
+      light: document.getElementById("lightDisplay"),
+      viewTitle: document.getElementById("viewTitle"),
+      viewText: document.getElementById("viewText"),
+      antagonistDot: document.getElementById("antagonistDot"),
+      camHotspots: [...document.querySelectorAll(".cam-hotspot")],
+      log: document.getElementById("log"),
+      overlay: document.getElementById("overlay"),
+      resultTitle: document.getElementById("resultTitle"),
+      resultText: document.getElementById("resultText"),
+      toggleCams: document.getElementById("toggleCams"),
+      toggleDoor: document.getElementById("toggleDoor"),
+      toggleLight: document.getElementById("toggleLight"),
+      restartBtn: document.getElementById("restartBtn"),
+      resultRestart: document.getElementById("resultRestart"),
+      menuOverlay: document.getElementById("menuOverlay"),
+      introOverlay: document.getElementById("introOverlay"),
+      startNightBtn: document.getElementById("startNightBtn"),
+      jumpscareOverlay: document.getElementById("jumpscareOverlay"),
+      bgAmbience: document.getElementById("bgAmbience"),
+      newspaperOverlay: document.getElementById("newspaperOverlay"),
+      newspaperImg: document.getElementById("newspaperImg")
+    };
+
+    if (ui.bgAmbience) {
+      ui.bgAmbience.src = ambienceMp3Url;
+    }
+    if (ui.newspaperImg) {
+      ui.newspaperImg.src = imagePaths.newspaper;
+    }
+
+    const NEWSPAPER_HOLD_MS = 5000;
+    const NEWSPAPER_FADE_MS = 700;
+    const AMBIENCE_VOLUME = 0.2;
+
+    function startAmbienceMp3(fromBeginning = false) {
+      if (!ui.bgAmbience) return;
+      ui.bgAmbience.volume = AMBIENCE_VOLUME;
+      if (fromBeginning) ui.bgAmbience.currentTime = 0;
+      const p = ui.bgAmbience.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+
+    function stopAmbienceMp3() {
+      if (!ui.bgAmbience) return;
+      ui.bgAmbience.pause();
+      ui.bgAmbience.currentTime = 0;
+    }
+
+    function initAudio() {
+      if (audioState.ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      audioState.ctx = new AudioCtx();
+      audioState.master = audioState.ctx.createGain();
+      audioState.master.gain.value = 0.26;
+      audioState.master.connect(audioState.ctx.destination);
+
+      const ambientOsc = audioState.ctx.createOscillator();
+      const ambientFilter = audioState.ctx.createBiquadFilter();
+      const ambientGain = audioState.ctx.createGain();
+      ambientOsc.type = "sawtooth";
+      ambientOsc.frequency.value = 64;
+      ambientFilter.type = "lowpass";
+      ambientFilter.frequency.value = 240;
+      ambientGain.gain.value = 0.0001;
+      ambientOsc.connect(ambientFilter);
+      ambientFilter.connect(ambientGain);
+      ambientGain.connect(audioState.master);
+      ambientOsc.start();
+
+      const wobble = audioState.ctx.createOscillator();
+      const wobbleGain = audioState.ctx.createGain();
+      wobble.frequency.value = 0.22;
+      wobbleGain.gain.value = 14;
+      wobble.connect(wobbleGain);
+      wobbleGain.connect(ambientOsc.frequency);
+      wobble.start();
+
+      audioState.ambientGain = ambientGain;
+
+      // Layered air / vent rumble (filtered noise), distinct from the tonal drone
+      const noiseBufSec = 2;
+      const nSamples = Math.floor(audioState.ctx.sampleRate * noiseBufSec);
+      const noiseBuf = audioState.ctx.createBuffer(1, nSamples, audioState.ctx.sampleRate);
+      const nData = noiseBuf.getChannelData(0);
+      for (let i = 0; i < nSamples; i += 1) {
+        nData[i] = (Math.random() * 2 - 1) * 0.22;
+      }
+      const noiseSrc = audioState.ctx.createBufferSource();
+      noiseSrc.buffer = noiseBuf;
+      noiseSrc.loop = true;
+      const noiseFilter = audioState.ctx.createBiquadFilter();
+      noiseFilter.type = "lowpass";
+      noiseFilter.frequency.value = 420;
+      const noiseShelf = audioState.ctx.createBiquadFilter();
+      noiseShelf.type = "highpass";
+      noiseShelf.frequency.value = 55;
+      const ambienceNoiseGain = audioState.ctx.createGain();
+      ambienceNoiseGain.gain.value = 0.0001;
+      noiseSrc.connect(noiseFilter);
+      noiseFilter.connect(noiseShelf);
+      noiseShelf.connect(ambienceNoiseGain);
+      ambienceNoiseGain.connect(audioState.master);
+      noiseSrc.start();
+      audioState.ambienceNoiseGain = ambienceNoiseGain;
+    }
+
+    function playTone(freqStart, freqEnd, duration, type = "sawtooth", volume = 0.2) {
+      if (!audioState.ctx) return;
+      const now = audioState.ctx.currentTime;
+      const osc = audioState.ctx.createOscillator();
+      const gain = audioState.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioState.master);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playNoiseBurst(duration = 0.2, volume = 0.14) {
+      if (!audioState.ctx) return;
+      const bufferSize = Math.floor(audioState.ctx.sampleRate * duration);
+      const buffer = audioState.ctx.createBuffer(1, bufferSize, audioState.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+      }
+      const source = audioState.ctx.createBufferSource();
+      const filter = audioState.ctx.createBiquadFilter();
+      const gain = audioState.ctx.createGain();
+      source.buffer = buffer;
+      filter.type = "bandpass";
+      filter.frequency.value = 1200 + Math.random() * 2000;
+      gain.gain.value = volume;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioState.master);
+      source.start();
+    }
+
+    function setAmbient(level) {
+      if (!audioState.ctx || !audioState.ambientGain) return;
+      const now = audioState.ctx.currentTime;
+      audioState.ambientGain.gain.cancelScheduledValues(now);
+      audioState.ambientGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, level), now + 0.25);
+      if (audioState.ambienceNoiseGain) {
+        const noiseLevel = Math.max(0.0001, level * 1.35);
+        audioState.ambienceNoiseGain.gain.cancelScheduledValues(now);
+        audioState.ambienceNoiseGain.gain.exponentialRampToValueAtTime(noiseLevel, now + 0.35);
+      }
+    }
+
+    function stopAudioEvents(keepAmbience = false) {
+      if (audioState.stingerTimer) {
+        window.clearTimeout(audioState.stingerTimer);
+        audioState.stingerTimer = null;
+      }
+      if (!keepAmbience) stopAmbienceMp3();
+      setAmbient(0.0001);
+    }
+
+    function scheduleSuddenNoise() {
+      if (audioState.stingerTimer) window.clearTimeout(audioState.stingerTimer);
+      const delay = 7000 + Math.random() * 9000;
+      audioState.stingerTimer = window.setTimeout(() => {
+        if (state.running && !state.introPlaying && !state.inJumpscare) {
+          if (Math.random() < 0.6) {
+            playNoiseBurst(0.22, 0.1 + Math.random() * 0.08);
+          } else {
+            playTone(420 + Math.random() * 220, 90, 0.18, "square", 0.12);
+          }
+        }
+        scheduleSuddenNoise();
+      }, delay);
+    }
+
+    function startAudioLoops() {
+      initAudio();
+      startAmbienceMp3(false);
+      if (!audioState.ctx) return;
+      audioState.ctx.resume().catch(() => {});
+      setAmbient(0.0001);
+      scheduleSuddenNoise();
+    }
+
+    function setupCams() {
+      ui.camHotspots.forEach((hotspot) => {
+        hotspot.addEventListener("click", () => {
+          if (!state.camsUp || !state.running) return;
+          const room = hotspot.dataset.room;
+          if (!room) return;
+          state.selectedCam = room;
+          render();
+        });
+      });
+    }
+
+    function getHourLabel() {
+      const hour = Math.min(6, Math.floor(state.minute / 45));
+      return hourMarks[hour];
+    }
+
+    function setLog(msg) {
+      ui.log.textContent = msg;
+    }
+
+    function renderPower() {
+      ui.power.textContent = `${Math.max(0, Math.ceil(state.power))}%`;
+      ui.power.style.color = state.power <= 20 ? "#ff5757" : state.power <= 45 ? "#ffd166" : "#f0f0f0";
+    }
+
+    function renderUsage() {
+      let usage = 1;
+      if (state.camsUp) usage += 1;
+      if (state.doorClosed) usage += 1;
+      if (state.lightOn) usage += 1;
+      ui.usageBars.forEach((bar, index) => {
+        bar.classList.toggle("on", index < usage);
+      });
+    }
+
+    function renderRoom() {
+      const currentRoom = state.camsUp ? state.selectedCam : "Security Office";
+      const antRoom = rooms[state.antagonistIndex];
+      let bg = roomBackgrounds[currentRoom] || roomBackgrounds["Hallway"];
+      if (!state.camsUp) bg = imagePaths.officeNow;
+      const darkTop = state.camsUp ? "rgba(2,6,14,0.45)" : "rgba(2,6,14,0.3)";
+      const darkBottom = state.camsUp ? "rgba(2,6,14,0.6)" : "rgba(2,6,14,0.45)";
+      const grade =
+        state.camsUp && roomCameraColorGrade[currentRoom]
+          ? `linear-gradient(${roomCameraColorGrade[currentRoom]}, ${roomCameraColorGrade[currentRoom]}), `
+          : "";
+      ui.viewText.style.backgroundImage = `${grade}linear-gradient(${darkTop}, ${darkBottom}), radial-gradient(circle at center, rgba(0,0,0,0) 44%, rgba(0,0,0,0.35) 100%), url("${bg}")`;
+
+      const visibleInRoom = antRoom === currentRoom;
+      if (visibleInRoom) {
+        const pos = roomDotPositions[currentRoom] || { x: 0.5, y: 0.6 };
+        ui.antagonistDot.style.left = `${pos.x * 100}%`;
+        ui.antagonistDot.style.top = `${pos.y * 100}%`;
+        ui.antagonistDot.style.display = "block";
+      } else {
+        ui.antagonistDot.style.display = "none";
+      }
+    }
+
+    function renderButtons() {
+      ui.game.classList.toggle("cams-up", state.camsUp);
+      ui.toggleCams.classList.toggle("on", state.camsUp);
+      ui.toggleDoor.classList.toggle("on", state.doorClosed);
+      ui.toggleLight.classList.toggle("on", state.lightOn);
+
+      ui.toggleCams.textContent = state.camsUp ? "Lower Camera Monitor" : "Raise Camera Monitor";
+      ui.toggleDoor.textContent = state.doorClosed ? "Open Office Door" : "Close Office Door";
+      ui.door.textContent = state.doorClosed ? "CLOSED" : "OPEN";
+      ui.light.textContent = state.lightOn ? "ON" : "OFF";
+    }
+
+    function renderCamButtons() {
+      ui.camHotspots.forEach((hotspot) => {
+        hotspot.classList.toggle("active", hotspot.dataset.room === state.selectedCam && state.camsUp);
+      });
+    }
+
+    function render() {
+      ui.time.textContent = getHourLabel();
+      renderPower();
+      renderUsage();
+      renderRoom();
+      renderButtons();
+      renderCamButtons();
+    }
+
+    function endGame(title, text) {
+      state.running = false;
+      state.inJumpscare = false;
+      clearInterval(state.tickTimer);
+      clearInterval(state.aiTimer);
+      if (state.scareTimer) {
+        window.clearTimeout(state.scareTimer);
+        state.scareTimer = null;
+      }
+      stopAudioEvents();
+      ui.resultTitle.textContent = title;
+      ui.resultText.textContent = text;
+      ui.overlay.classList.add("show");
+    }
+
+    function triggerJumpscare() {
+      if (state.inJumpscare) return;
+      state.running = false;
+      state.inJumpscare = true;
+      clearInterval(state.tickTimer);
+      clearInterval(state.aiTimer);
+      stopAudioEvents();
+      ui.jumpscareOverlay.classList.add("show");
+      playNoiseBurst(0.45, 0.24);
+      playTone(880, 120, 0.36, "sawtooth", 0.2);
+      state.scareTimer = window.setTimeout(() => {
+        ui.jumpscareOverlay.classList.remove("show");
+        endGame(
+          "Caught!",
+          "The shadow got into the office. Try conserving power and shutting the door at the right moment."
+        );
+      }, 1200);
+    }
+
+    function powerDrainPerSecond() {
+      let drain = 0.18;
+      if (state.camsUp) drain += 0.2;
+      if (state.doorClosed) drain += 0.32;
+      if (state.lightOn) drain += 0.2;
+      return drain;
+    }
+
+    function stepClock() {
+      if (!state.running) return;
+      state.minute += 1;
+      state.power -= powerDrainPerSecond();
+
+      if (state.power <= 0) {
+        state.power = 0;
+        state.doorClosed = false;
+        state.camsUp = false;
+        state.lightOn = false;
+        render();
+        setLog("Power is gone. The office is defenseless.");
+        return;
+      }
+
+      if (state.minute >= 270) {
+        render();
+        endGame("You Survived!", "6 AM reached. You made it through Five Nights at ASC.");
+        return;
+      }
+
+      render();
+    }
+
+    function stepAntagonist() {
+      if (!state.running) return;
+
+      const powerOut = state.power <= 0;
+      const moveChance = powerOut ? 0.92 : 0.45 + state.minute / 650;
+
+      if (Math.random() < moveChance && state.antagonistIndex < rooms.length - 1) {
+        state.antagonistIndex += 1;
+      }
+
+      const antRoom = rooms[state.antagonistIndex];
+      if (antRoom === "Outside Office") {
+        setLog("Footsteps stop outside your office door.");
+      }
+
+      if (antRoom === "Security Office") {
+        const blocked = state.doorClosed && state.power > 0;
+        if (blocked) {
+          state.antagonistIndex = rooms.length - 2;
+          setLog("The shadow rattles the door, then backs away.");
+          playTone(140, 80, 0.12, "triangle", 0.08);
+        } else {
+          render();
+          triggerJumpscare();
+          return;
+        }
+      }
+
+      render();
+    }
+
+    function resetGame() {
+      clearInterval(state.tickTimer);
+      clearInterval(state.aiTimer);
+      Object.assign(state, {
+        minute: 0,
+        power: 100,
+        doorClosed: false,
+        lightOn: false,
+        camsUp: false,
+        selectedCam: camRooms[0],
+        antagonistIndex: 0,
+        running: true,
+        introPlaying: false,
+        inJumpscare: false
+      });
+      if (state.scareTimer) {
+        window.clearTimeout(state.scareTimer);
+        state.scareTimer = null;
+      }
+      ui.jumpscareOverlay.classList.remove("show");
+      ui.overlay.classList.remove("show");
+      setLog("Night shift started. Watch cameras and conserve power.");
+      render();
+      state.tickTimer = setInterval(stepClock, 1000);
+      state.aiTimer = setInterval(stepAntagonist, 4000);
+      startAudioLoops();
+    }
+
+    ui.toggleCams.addEventListener("click", () => {
+      if (!state.running || state.introPlaying) return;
+      if (state.power <= 0) return setLog("No power left for camera systems.");
+      state.camsUp = !state.camsUp;
+      render();
+    });
+
+    ui.toggleDoor.addEventListener("click", () => {
+      if (!state.running || state.introPlaying) return;
+      if (state.power <= 0) return setLog("Door controls are dead.");
+      state.doorClosed = !state.doorClosed;
+      render();
+    });
+
+    ui.toggleLight.addEventListener("click", () => {
+      if (!state.running || state.introPlaying) return;
+      if (state.power <= 0) return setLog("Flashlight battery is empty.");
+      state.lightOn = !state.lightOn;
+      render();
+    });
+
+    ui.restartBtn.addEventListener("click", resetGame);
+    ui.resultRestart.addEventListener("click", () => {
+      ui.overlay.classList.remove("show");
+      ui.menuOverlay.style.display = "grid";
+      stopAudioEvents(true);
+      startAmbienceMp3(true);
+      state.running = false;
+    });
+
+    ui.startNightBtn.addEventListener("click", () => {
+      initAudio();
+      if (audioState.ctx) audioState.ctx.resume().catch(() => {});
+      playTone(320, 180, 0.09, "square", 0.07);
+      ui.menuOverlay.style.display = "none";
+      state.introPlaying = true;
+      state.running = false;
+      ui.introOverlay.classList.remove("show");
+      if (ui.newspaperOverlay) {
+        ui.newspaperOverlay.classList.remove("fade-out");
+        ui.newspaperOverlay.classList.add("show");
+        ui.newspaperOverlay.setAttribute("aria-hidden", "false");
+      }
+      window.setTimeout(() => {
+        if (ui.newspaperOverlay) ui.newspaperOverlay.classList.add("fade-out");
+        ui.introOverlay.classList.add("show", "intro-backdrop-only");
+      }, NEWSPAPER_HOLD_MS);
+      window.setTimeout(() => {
+        if (ui.newspaperOverlay) {
+          ui.newspaperOverlay.classList.remove("show", "fade-out");
+          ui.newspaperOverlay.setAttribute("aria-hidden", "true");
+        }
+        ui.introOverlay.classList.remove("intro-backdrop-only");
+        window.setTimeout(() => {
+          ui.introOverlay.classList.remove("show");
+          resetGame();
+        }, 2800);
+      }, NEWSPAPER_HOLD_MS + NEWSPAPER_FADE_MS);
+    });
+
+    ui.menuOverlay.addEventListener("pointerdown", () => {
+      if (ui.bgAmbience && ui.bgAmbience.paused) startAmbienceMp3(true);
+    });
+
+    setupCams();
+    state.running = false;
+    render();
+  </script>
+</body>
+</html>
