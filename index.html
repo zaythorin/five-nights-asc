@@ -319,8 +319,37 @@
       overflow: hidden;
     }
     .jumpscare-overlay.show {
-      display: grid;
+      display: block;
       animation: jumpFlash 0.12s steps(2, end) infinite;
+    }
+    .jumpscare-overlay.show.death-phase {
+      animation: none;
+      background: #000;
+    }
+    .jumpscare-death-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 2.4s ease;
+    }
+    .jumpscare-overlay.death-phase .jumpscare-death-img {
+      opacity: 1;
+    }
+    .jumpscare-overlay.death-fade-out .jumpscare-death-img {
+      opacity: 0;
+      transition: opacity 2.4s ease;
+    }
+    .jumpscare-overlay.death-phase .jumpscare-face,
+    .jumpscare-overlay.death-fade-out .jumpscare-face {
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
     }
     .jumpscare-face {
       width: min(66vmin, 420px);
@@ -366,6 +395,12 @@
       z-index: 20;
       padding: 40px 60px;
       overflow: hidden;
+      opacity: 1;
+      transition: opacity 2.2s ease;
+    }
+    .menu-overlay.menu-hidden {
+      opacity: 0;
+      pointer-events: none;
     }
     .menu-overlay::before {
       content: "";
@@ -593,14 +628,14 @@
   </div>
   <div id="introOverlay" class="intro-overlay">
     <div class="intro-card">
-      <div class="big">12 AM</div>
-      <div class="small">Night 1</div>
+      <div class="big">3 PM</div>
+      <div class="small">Shift 1</div>
     </div>
   </div>
   <main class="game">
     <section class="hud-time">
-      <div id="timeDisplay" class="clock">12 AM</div>
-      <div class="night">Night 1</div>
+      <div id="timeDisplay" class="clock">3 PM</div>
+      <div class="night">Shift 1</div>
     </section>
 
     <section class="viewport">
@@ -628,7 +663,7 @@
       <button id="toggleCams" class="control">Raise Camera Monitor</button>
       <button id="toggleDoor" class="control">Door</button>
       <button id="toggleLight" class="control">Light</button>
-      <button id="restartBtn" class="control">Restart Night</button>
+      <button id="restartBtn" class="control">Restart Shift</button>
     </section>
 
     <section class="hud-power">
@@ -655,6 +690,7 @@
   </div>
   <div id="jumpscareOverlay" class="jumpscare-overlay">
     <div class="jumpscare-face"></div>
+    <img id="jumpscareDeathImg" class="jumpscare-death-img" alt="" width="1920" height="1080" />
   </div>
   <audio id="bgAmbience" loop playsinline preload="auto"></audio>
 
@@ -671,37 +707,49 @@
     ];
 
     const camRooms = rooms.slice(0, rooms.length - 1);
-    const hourMarks = ["12 AM", "1 AM", "2 AM", "3 AM", "4 AM", "5 AM", "6 AM"];
+    const hourMarks = ["3 PM", "4 PM", "5 PM", "6 PM"];
+    const MINUTES_PER_HOUR = 60;
+    const SHIFT_TOTAL_MINUTES = (hourMarks.length - 1) * MINUTES_PER_HOUR;
+    const CLOCK_TICK_MS = 2800;
+    const DEATH_FADE_IN_MS = 2600;
+    const DEATH_HOLD_MS = 4500;
+    const DEATH_FADE_OUT_MS = 2600;
+    const MENU_FADE_MS = 2400;
     const ambienceMp3Url = "assets/ambience.mp3";
     const imagePaths = {
-      officeNow: "assets/office_now.png",
-      schoolA: "assets/school_a.png",
-      schoolB: "assets/school_b.png",
+      /** ASC classroom — player office (monitors down). */
+      officeNew: "assets/office_now.png",
+      /** Older office still visible on a camera feed. */
+      officeClassic: "assets/office_classic.png",
+      camHallway: "assets/cam_hallway.png",
+      camExterior: "assets/cam_exterior.png",
+      schoolALegacy: "assets/school_a_legacy.png",
+      schoolBLegacy: "assets/school_b_legacy.png",
+      hallLegacy: "assets/hall_legacy.png",
       labA: "assets/lab_a.png",
-      hall: "assets/hall.png",
       labB: "assets/lab_b.png",
       newspaper: "assets/newspaper.png"
     };
     const roomBackgrounds = {
-      "School Gate": imagePaths.schoolA,
-      "Hallway": imagePaths.hall,
-      "Library": imagePaths.schoolB,
+      "School Gate": imagePaths.camExterior,
+      "Hallway": imagePaths.hallLegacy,
+      "Library": imagePaths.officeClassic,
       "Science Lab": imagePaths.labB,
       "Classroom": imagePaths.labA,
-      "Gym Entrance": imagePaths.schoolA,
-      "Outside Office": imagePaths.schoolB,
-      "Security Office": imagePaths.hall
+      "Gym Entrance": imagePaths.schoolALegacy,
+      "Outside Office": imagePaths.schoolBLegacy,
+      "Security Office": imagePaths.camHallway
     };
-    /** Same image file can be reused; color grade per room so cameras do not look identical. */
+    /** Color grade per room so cameras that share a photo still read differently. */
     const roomCameraColorGrade = {
       "School Gate": "rgba(255, 220, 180, 0.12)",
-      "Gym Entrance": "rgba(90, 60, 140, 0.28)",
-      "Library": "rgba(200, 230, 255, 0.1)",
-      "Outside Office": "rgba(40, 70, 120, 0.35)",
-      "Hallway": "rgba(255, 255, 255, 0.04)",
-      "Science Lab": "rgba(180, 255, 220, 0.08)",
-      "Classroom": "rgba(255, 200, 160, 0.1)",
-      "Security Office": "rgba(255, 245, 200, 0.06)"
+      "Gym Entrance": "rgba(90, 60, 140, 0.22)",
+      "Library": "rgba(200, 230, 255, 0.14)",
+      "Outside Office": "rgba(40, 70, 120, 0.28)",
+      "Hallway": "rgba(255, 255, 255, 0.05)",
+      "Science Lab": "rgba(180, 255, 220, 0.1)",
+      "Classroom": "rgba(255, 200, 160, 0.12)",
+      "Security Office": "rgba(255, 245, 200, 0.07)"
     };
     const roomDotPositions = {
       "School Gate": { x: 0.26, y: 0.62 },
@@ -762,6 +810,7 @@
       introOverlay: document.getElementById("introOverlay"),
       startNightBtn: document.getElementById("startNightBtn"),
       jumpscareOverlay: document.getElementById("jumpscareOverlay"),
+      jumpscareDeathImg: document.getElementById("jumpscareDeathImg"),
       bgAmbience: document.getElementById("bgAmbience"),
       newspaperOverlay: document.getElementById("newspaperOverlay"),
       newspaperImg: document.getElementById("newspaperImg")
@@ -947,7 +996,7 @@
     }
 
     function getHourLabel() {
-      const hour = Math.min(6, Math.floor(state.minute / 45));
+      const hour = Math.min(hourMarks.length - 1, Math.floor(state.minute / MINUTES_PER_HOUR));
       return hourMarks[hour];
     }
 
@@ -974,7 +1023,7 @@
       const currentRoom = state.camsUp ? state.selectedCam : "Security Office";
       const antRoom = rooms[state.antagonistIndex];
       let bg = roomBackgrounds[currentRoom] || roomBackgrounds["Hallway"];
-      if (!state.camsUp) bg = imagePaths.officeNow;
+      if (!state.camsUp) bg = imagePaths.officeNew;
       const darkTop = state.camsUp ? "rgba(2,6,14,0.45)" : "rgba(2,6,14,0.3)";
       const darkBottom = state.camsUp ? "rgba(2,6,14,0.6)" : "rgba(2,6,14,0.45)";
       const grade =
@@ -1021,6 +1070,41 @@
       renderCamButtons();
     }
 
+    const DEATH_GAME_OVER_SCREENS = [
+      {
+        src: "assets/gameover_calculator.png",
+        title: '"WHERE IS YOUR CALCULATOR?"'
+      },
+      {
+        src: "assets/gameover_medulla.png",
+        title: '"AND THAT IS CALLED... THE MEDULLA OBLONGATA"'
+      }
+    ];
+
+    function returnToMainMenu() {
+      state.running = false;
+      state.inJumpscare = false;
+      state.introPlaying = false;
+      clearInterval(state.tickTimer);
+      clearInterval(state.aiTimer);
+      if (state.scareTimer) {
+        window.clearTimeout(state.scareTimer);
+        state.scareTimer = null;
+      }
+      ui.jumpscareOverlay.classList.remove("show", "death-phase", "death-fade-out");
+      ui.overlay.classList.remove("show");
+      ui.game.style.visibility = "hidden";
+      stopAudioEvents(true);
+      ui.menuOverlay.style.display = "grid";
+      ui.menuOverlay.classList.add("menu-hidden");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          ui.menuOverlay.classList.remove("menu-hidden");
+        });
+      });
+      startAmbienceMp3(true);
+    }
+
     function endGame(title, text) {
       state.running = false;
       state.inJumpscare = false;
@@ -1030,6 +1114,7 @@
         window.clearTimeout(state.scareTimer);
         state.scareTimer = null;
       }
+      ui.jumpscareOverlay.classList.remove("show", "death-phase", "death-fade-out");
       stopAudioEvents();
       ui.resultTitle.textContent = title;
       ui.resultText.textContent = text;
@@ -1042,17 +1127,31 @@
       state.inJumpscare = true;
       clearInterval(state.tickTimer);
       clearInterval(state.aiTimer);
+      if (state.scareTimer) {
+        window.clearTimeout(state.scareTimer);
+        state.scareTimer = null;
+      }
       stopAudioEvents();
+      const deathPick = DEATH_GAME_OVER_SCREENS[Math.floor(Math.random() * DEATH_GAME_OVER_SCREENS.length)];
+      if (ui.jumpscareDeathImg) {
+        ui.jumpscareDeathImg.removeAttribute("style");
+        ui.jumpscareDeathImg.src = deathPick.src;
+      }
+      ui.jumpscareOverlay.classList.remove("death-phase", "death-fade-out");
       ui.jumpscareOverlay.classList.add("show");
       playNoiseBurst(0.45, 0.24);
       playTone(880, 120, 0.36, "sawtooth", 0.2);
+      const scareBurstMs = 700;
       state.scareTimer = window.setTimeout(() => {
-        ui.jumpscareOverlay.classList.remove("show");
-        endGame(
-          "Caught!",
-          "The shadow got into the office. Try conserving power and shutting the door at the right moment."
-        );
-      }, 1200);
+        ui.jumpscareOverlay.classList.add("death-phase");
+        state.scareTimer = window.setTimeout(() => {
+          ui.jumpscareOverlay.classList.remove("death-phase");
+          ui.jumpscareOverlay.classList.add("death-fade-out");
+          state.scareTimer = window.setTimeout(() => {
+            returnToMainMenu();
+          }, DEATH_FADE_OUT_MS);
+        }, DEATH_FADE_IN_MS + DEATH_HOLD_MS);
+      }, scareBurstMs);
     }
 
     function powerDrainPerSecond() {
@@ -1078,9 +1177,9 @@
         return;
       }
 
-      if (state.minute >= 270) {
+      if (state.minute >= SHIFT_TOTAL_MINUTES) {
         render();
-        endGame("You Survived!", "6 AM reached. You made it through Five Nights at ASC.");
+        endGame("You Survived!", "6 PM reached. You made it through the afternoon shift at ASC.");
         return;
       }
 
@@ -1091,7 +1190,7 @@
       if (!state.running) return;
 
       const powerOut = state.power <= 0;
-      const moveChance = powerOut ? 0.92 : 0.45 + state.minute / 650;
+      const moveChance = powerOut ? 0.92 : 0.45 + state.minute / (SHIFT_TOTAL_MINUTES + 120);
 
       if (Math.random() < moveChance && state.antagonistIndex < rooms.length - 1) {
         state.antagonistIndex += 1;
@@ -1137,11 +1236,14 @@
         window.clearTimeout(state.scareTimer);
         state.scareTimer = null;
       }
-      ui.jumpscareOverlay.classList.remove("show");
+      ui.jumpscareOverlay.classList.remove("show", "death-phase", "death-fade-out");
       ui.overlay.classList.remove("show");
-      setLog("Night shift started. Watch cameras and conserve power.");
+      ui.menuOverlay.classList.remove("menu-hidden");
+      ui.menuOverlay.style.display = "none";
+      ui.game.style.visibility = "visible";
+      setLog("Afternoon shift started. Watch cameras and conserve power.");
       render();
-      state.tickTimer = setInterval(stepClock, 1000);
+      state.tickTimer = setInterval(stepClock, CLOCK_TICK_MS);
       state.aiTimer = setInterval(stepAntagonist, 4000);
       startAudioLoops();
     }
@@ -1180,7 +1282,9 @@
       initAudio();
       if (audioState.ctx) audioState.ctx.resume().catch(() => {});
       playTone(320, 180, 0.09, "square", 0.07);
+      ui.menuOverlay.classList.remove("menu-hidden");
       ui.menuOverlay.style.display = "none";
+      ui.game.style.visibility = "visible";
       state.introPlaying = true;
       state.running = false;
       ui.introOverlay.classList.remove("show");
