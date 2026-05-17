@@ -237,6 +237,11 @@
       text-transform: uppercase;
     }
     button.control:hover { filter: brightness(1.1); }
+    button.control:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: none;
+    }
     button.control.on {
       border-color: #ff4242;
       background: linear-gradient(#6b1d1d, #350d0d);
@@ -298,6 +303,69 @@
     .usage-bars span.on {
       background: linear-gradient(#42e56c, #198d3b);
       box-shadow: 0 0 8px rgba(66, 229, 108, 0.6);
+    }
+    .bored-track {
+      width: 120px;
+      height: 12px;
+      border: 1px solid #333;
+      background: rgba(20, 20, 20, 0.85);
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .bored-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #8b4513, #ff5757);
+      transition: width 0.08s linear;
+    }
+    .homework-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      place-items: center;
+      background: rgba(0, 0, 0, 0.92);
+      padding: 20px;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    .homework-overlay.show {
+      display: grid;
+      opacity: 1;
+    }
+    .homework-sheet {
+      max-width: min(92vw, 720px);
+      max-height: min(78vh, 900px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border: 3px solid #2a2a2a;
+      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.8);
+    }
+    .homework-bored-panel {
+      position: absolute;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(420px, 90vw);
+      text-align: center;
+      color: #f0e6d8;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      text-shadow: 0 2px 6px #000;
+    }
+    .homework-bored-panel .bored-track {
+      width: 100%;
+      height: 18px;
+      margin-top: 8px;
+    }
+    .antagonist-dot.teacher-watching {
+      box-shadow: 0 0 0 4px rgba(200, 40, 40, 0.55), 0 0 24px rgba(255, 60, 60, 0.5);
+      animation: teacherPulse 0.9s ease-in-out infinite;
+    }
+    @keyframes teacherPulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -50%) scale(1.12); }
     }
 
     .overlay {
@@ -661,7 +729,7 @@
 
     <section class="controls">
       <button id="toggleCams" class="control">Raise Camera Monitor</button>
-      <button id="toggleDoor" class="control">Door</button>
+      <button id="toggleHomework" class="control">Do Homework</button>
       <button id="toggleLight" class="control">Light</button>
       <button id="restartBtn" class="control">Restart Shift</button>
     </section>
@@ -674,7 +742,10 @@
           <span></span><span></span><span></span><span></span>
         </div>
       </div>
-      <div class="line">Door: <span id="doorDisplay">OPEN</span></div>
+      <div class="line">
+        <span>Boredom:</span>
+        <div class="bored-track"><div id="boredHudFill" class="bored-fill"></div></div>
+      </div>
       <div class="line">Light: <span id="lightDisplay">OFF</span></div>
     </section>
 
@@ -692,7 +763,15 @@
     <div class="jumpscare-face"></div>
     <img id="jumpscareDeathImg" class="jumpscare-death-img" alt="" width="1920" height="1080" />
   </div>
+  <div id="homeworkOverlay" class="homework-overlay" aria-hidden="true">
+    <img id="homeworkImg" class="homework-sheet" alt="Math homework" />
+    <div class="homework-bored-panel">
+      <span>Stay focused — boredom is rising</span>
+      <div class="bored-track"><div id="boredOverlayFill" class="bored-fill"></div></div>
+    </div>
+  </div>
   <audio id="bgAmbience" loop playsinline preload="auto"></audio>
+  <audio id="pencilAudio" loop playsinline preload="auto"></audio>
 
   <script>
     const rooms = [
@@ -715,7 +794,14 @@
     const DEATH_HOLD_MS = 4500;
     const DEATH_FADE_OUT_MS = 2600;
     const MENU_FADE_MS = 2400;
+    const TEACHER_STAND_MS = 2000;
+    const BORED_TICK_MS = 70;
+    const BORED_RATE = 1.15;
+    const HOMEWORK_SURVIVE_MS = 13000;
+    const OFFICE_ROOM = "Security Office";
     const ambienceMp3Url = "assets/ambience.mp3";
+    const homeworkSheetUrl = "assets/homework_sheet.png";
+    const pencilMp3Url = "assets/pencil-writing.mp3";
     const imagePaths = {
       /** ASC classroom — player office (monitors down). */
       officeNew: "assets/office_now.png",
@@ -765,7 +851,6 @@
     const state = {
       minute: 0,
       power: 100,
-      doorClosed: false,
       lightOn: false,
       camsUp: false,
       selectedCam: camRooms[0],
@@ -773,9 +858,15 @@
       running: true,
       introPlaying: false,
       inJumpscare: false,
+      teacherVisitActive: false,
+      homeworkActive: false,
+      bored: 0,
       tickTimer: null,
       aiTimer: null,
-      scareTimer: null
+      scareTimer: null,
+      teacherStandTimer: null,
+      boredTimer: null,
+      homeworkSuccessTimer: null
     };
 
     const audioState = {
@@ -791,8 +882,9 @@
       time: document.getElementById("timeDisplay"),
       power: document.getElementById("powerDisplay"),
       usageBars: [...document.querySelectorAll("#usageBars span")],
-      door: document.getElementById("doorDisplay"),
       light: document.getElementById("lightDisplay"),
+      boredHudFill: document.getElementById("boredHudFill"),
+      boredOverlayFill: document.getElementById("boredOverlayFill"),
       viewTitle: document.getElementById("viewTitle"),
       viewText: document.getElementById("viewText"),
       antagonistDot: document.getElementById("antagonistDot"),
@@ -802,8 +894,11 @@
       resultTitle: document.getElementById("resultTitle"),
       resultText: document.getElementById("resultText"),
       toggleCams: document.getElementById("toggleCams"),
-      toggleDoor: document.getElementById("toggleDoor"),
+      toggleHomework: document.getElementById("toggleHomework"),
       toggleLight: document.getElementById("toggleLight"),
+      homeworkOverlay: document.getElementById("homeworkOverlay"),
+      homeworkImg: document.getElementById("homeworkImg"),
+      pencilAudio: document.getElementById("pencilAudio"),
       restartBtn: document.getElementById("restartBtn"),
       resultRestart: document.getElementById("resultRestart"),
       menuOverlay: document.getElementById("menuOverlay"),
@@ -821,6 +916,12 @@
     }
     if (ui.newspaperImg) {
       ui.newspaperImg.src = imagePaths.newspaper;
+    }
+    if (ui.homeworkImg) {
+      ui.homeworkImg.src = homeworkSheetUrl;
+    }
+    if (ui.pencilAudio) {
+      ui.pencilAudio.src = pencilMp3Url;
     }
 
     const NEWSPAPER_HOLD_MS = 5000;
@@ -1004,6 +1105,145 @@
       ui.log.textContent = msg;
     }
 
+    function isTeacherInOffice() {
+      return rooms[state.antagonistIndex] === OFFICE_ROOM;
+    }
+
+    function clearTeacherTimers() {
+      if (state.teacherStandTimer) {
+        window.clearTimeout(state.teacherStandTimer);
+        state.teacherStandTimer = null;
+      }
+      if (state.boredTimer) {
+        window.clearInterval(state.boredTimer);
+        state.boredTimer = null;
+      }
+      if (state.homeworkSuccessTimer) {
+        window.clearTimeout(state.homeworkSuccessTimer);
+        state.homeworkSuccessTimer = null;
+      }
+    }
+
+    function renderBoredMeter() {
+      const pct = `${Math.min(100, state.bored)}%`;
+      if (ui.boredHudFill) ui.boredHudFill.style.width = pct;
+      if (ui.boredOverlayFill) ui.boredOverlayFill.style.width = pct;
+    }
+
+    function startPencilAudio() {
+      if (!ui.pencilAudio) return;
+      ui.pencilAudio.volume = 0.55;
+      ui.pencilAudio.currentTime = 0;
+      const p = ui.pencilAudio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+
+    function stopPencilAudio() {
+      if (!ui.pencilAudio) return;
+      ui.pencilAudio.pause();
+    }
+
+    function stopHomework() {
+      state.homeworkActive = false;
+      if (ui.homeworkOverlay) {
+        ui.homeworkOverlay.classList.remove("show");
+        ui.homeworkOverlay.setAttribute("aria-hidden", "true");
+      }
+      stopPencilAudio();
+      if (state.boredTimer) {
+        window.clearInterval(state.boredTimer);
+        state.boredTimer = null;
+      }
+      if (state.homeworkSuccessTimer) {
+        window.clearTimeout(state.homeworkSuccessTimer);
+        state.homeworkSuccessTimer = null;
+      }
+      render();
+    }
+
+    function dismissTeacher() {
+      clearTeacherTimers();
+      stopHomework();
+      state.teacherVisitActive = false;
+      state.bored = 0;
+      if (isTeacherInOffice()) {
+        state.antagonistIndex = Math.max(0, rooms.length - 2);
+      }
+      renderBoredMeter();
+      render();
+    }
+
+    function ensureTeacherStandTimer() {
+      if (
+        !state.teacherVisitActive ||
+        !isTeacherInOffice() ||
+        state.homeworkActive ||
+        state.camsUp ||
+        state.teacherStandTimer
+      ) {
+        return;
+      }
+      setLog("A teacher is watching — press Do Homework within 2 seconds!");
+      state.teacherStandTimer = window.setTimeout(() => {
+        state.teacherStandTimer = null;
+        if (!state.running || state.inJumpscare) return;
+        if (!state.homeworkActive && isTeacherInOffice()) {
+          setLog("You weren't doing your homework in time.");
+          triggerJumpscare();
+        }
+      }, TEACHER_STAND_MS);
+    }
+
+    function beginTeacherVisit() {
+      if (state.teacherVisitActive || state.inJumpscare) return;
+      state.teacherVisitActive = true;
+      if (state.camsUp) {
+        setLog("A teacher is in the office — lower the camera monitor!");
+      } else {
+        setLog("A teacher walked in — you have 2 seconds to start homework!");
+      }
+      ensureTeacherStandTimer();
+      render();
+    }
+
+    function startHomework() {
+      if (!state.running || state.inJumpscare || state.camsUp) return;
+      if (!state.teacherVisitActive || !isTeacherInOffice()) {
+        return setLog("No teacher in the office right now.");
+      }
+      if (state.homeworkActive) return;
+      if (state.teacherStandTimer) {
+        window.clearTimeout(state.teacherStandTimer);
+        state.teacherStandTimer = null;
+      }
+      state.homeworkActive = true;
+      state.bored = 0;
+      renderBoredMeter();
+      if (ui.homeworkOverlay) {
+        ui.homeworkOverlay.classList.add("show");
+        ui.homeworkOverlay.setAttribute("aria-hidden", "false");
+      }
+      startPencilAudio();
+      setLog("Keep working — don't let boredom win.");
+      state.boredTimer = window.setInterval(() => {
+        if (!state.homeworkActive || !state.running) return;
+        state.bored = Math.min(100, state.bored + BORED_RATE);
+        renderBoredMeter();
+        if (state.bored >= 100) {
+          setLog("You got too bored and zoned out.");
+          stopHomework();
+          triggerJumpscare();
+        }
+      }, BORED_TICK_MS);
+      state.homeworkSuccessTimer = window.setTimeout(() => {
+        if (state.homeworkActive && state.bored < 100 && isTeacherInOffice()) {
+          setLog("The teacher nods and leaves.");
+          dismissTeacher();
+        }
+      }, HOMEWORK_SURVIVE_MS);
+      render();
+    }
+
     function renderPower() {
       ui.power.textContent = `${Math.max(0, Math.ceil(state.power))}%`;
       ui.power.style.color = state.power <= 20 ? "#ff5757" : state.power <= 45 ? "#ffd166" : "#f0f0f0";
@@ -1012,8 +1252,8 @@
     function renderUsage() {
       let usage = 1;
       if (state.camsUp) usage += 1;
-      if (state.doorClosed) usage += 1;
       if (state.lightOn) usage += 1;
+      if (state.homeworkActive) usage += 1;
       ui.usageBars.forEach((bar, index) => {
         bar.classList.toggle("on", index < usage);
       });
@@ -1038,21 +1278,31 @@
         ui.antagonistDot.style.left = `${pos.x * 100}%`;
         ui.antagonistDot.style.top = `${pos.y * 100}%`;
         ui.antagonistDot.style.display = "block";
+        ui.antagonistDot.classList.toggle(
+          "teacher-watching",
+          !state.camsUp && isTeacherInOffice() && state.teacherVisitActive
+        );
       } else {
         ui.antagonistDot.style.display = "none";
+        ui.antagonistDot.classList.remove("teacher-watching");
       }
     }
 
     function renderButtons() {
       ui.game.classList.toggle("cams-up", state.camsUp);
       ui.toggleCams.classList.toggle("on", state.camsUp);
-      ui.toggleDoor.classList.toggle("on", state.doorClosed);
+      ui.toggleHomework.classList.toggle("on", state.homeworkActive);
       ui.toggleLight.classList.toggle("on", state.lightOn);
 
       ui.toggleCams.textContent = state.camsUp ? "Lower Camera Monitor" : "Raise Camera Monitor";
-      ui.toggleDoor.textContent = state.doorClosed ? "Open Office Door" : "Close Office Door";
-      ui.door.textContent = state.doorClosed ? "CLOSED" : "OPEN";
+      const canHomework =
+        state.teacherVisitActive && isTeacherInOffice() && !state.camsUp && state.running;
+      ui.toggleHomework.textContent = state.homeworkActive
+        ? "Stop Homework"
+        : "Do Homework";
+      ui.toggleHomework.disabled = !canHomework && !state.homeworkActive;
       ui.light.textContent = state.lightOn ? "ON" : "OFF";
+      renderBoredMeter();
     }
 
     function renderCamButtons() {
@@ -1085,6 +1335,8 @@
       state.running = false;
       state.inJumpscare = false;
       state.introPlaying = false;
+      clearTeacherTimers();
+      stopHomework();
       clearInterval(state.tickTimer);
       clearInterval(state.aiTimer);
       if (state.scareTimer) {
@@ -1108,6 +1360,8 @@
     function endGame(title, text) {
       state.running = false;
       state.inJumpscare = false;
+      clearTeacherTimers();
+      stopHomework();
       clearInterval(state.tickTimer);
       clearInterval(state.aiTimer);
       if (state.scareTimer) {
@@ -1125,6 +1379,8 @@
       if (state.inJumpscare) return;
       state.running = false;
       state.inJumpscare = true;
+      clearTeacherTimers();
+      stopHomework();
       clearInterval(state.tickTimer);
       clearInterval(state.aiTimer);
       if (state.scareTimer) {
@@ -1157,8 +1413,8 @@
     function powerDrainPerSecond() {
       let drain = 0.18;
       if (state.camsUp) drain += 0.2;
-      if (state.doorClosed) drain += 0.32;
       if (state.lightOn) drain += 0.2;
+      if (state.homeworkActive) drain += 0.15;
       return drain;
     }
 
@@ -1169,9 +1425,9 @@
 
       if (state.power <= 0) {
         state.power = 0;
-        state.doorClosed = false;
         state.camsUp = false;
         state.lightOn = false;
+        stopHomework();
         render();
         setLog("Power is gone. The office is defenseless.");
         return;
@@ -1198,20 +1454,18 @@
 
       const antRoom = rooms[state.antagonistIndex];
       if (antRoom === "Outside Office") {
-        setLog("Footsteps stop outside your office door.");
+        setLog("You hear a teacher heading toward the office.");
       }
 
-      if (antRoom === "Security Office") {
-        const blocked = state.doorClosed && state.power > 0;
-        if (blocked) {
-          state.antagonistIndex = rooms.length - 2;
-          setLog("The shadow rattles the door, then backs away.");
-          playTone(140, 80, 0.12, "triangle", 0.08);
-        } else {
-          render();
-          triggerJumpscare();
-          return;
+      if (antRoom === OFFICE_ROOM) {
+        if (!state.teacherVisitActive) {
+          beginTeacherVisit();
         }
+        return;
+      }
+
+      if (state.teacherVisitActive && !isTeacherInOffice()) {
+        dismissTeacher();
       }
 
       render();
@@ -1223,15 +1477,19 @@
       Object.assign(state, {
         minute: 0,
         power: 100,
-        doorClosed: false,
         lightOn: false,
         camsUp: false,
         selectedCam: camRooms[0],
         antagonistIndex: 0,
         running: true,
         introPlaying: false,
-        inJumpscare: false
+        inJumpscare: false,
+        teacherVisitActive: false,
+        homeworkActive: false,
+        bored: 0
       });
+      clearTeacherTimers();
+      stopHomework();
       if (state.scareTimer) {
         window.clearTimeout(state.scareTimer);
         state.scareTimer = null;
@@ -1252,14 +1510,28 @@
       if (!state.running || state.introPlaying) return;
       if (state.power <= 0) return setLog("No power left for camera systems.");
       state.camsUp = !state.camsUp;
+      if (state.camsUp && state.teacherStandTimer) {
+        window.clearTimeout(state.teacherStandTimer);
+        state.teacherStandTimer = null;
+        if (state.teacherVisitActive && isTeacherInOffice()) {
+          setLog("Teacher is waiting in the office — lower the monitor!");
+        }
+      } else if (!state.camsUp) {
+        ensureTeacherStandTimer();
+      }
       render();
     });
 
-    ui.toggleDoor.addEventListener("click", () => {
-      if (!state.running || state.introPlaying) return;
-      if (state.power <= 0) return setLog("Door controls are dead.");
-      state.doorClosed = !state.doorClosed;
-      render();
+    ui.toggleHomework.addEventListener("click", () => {
+      if (!state.running || state.introPlaying || state.inJumpscare) return;
+      if (state.camsUp) return setLog("Lower the camera monitor to do homework.");
+      if (state.power <= 0) return setLog("Too dark to work — power is out.");
+      if (state.homeworkActive) {
+        stopHomework();
+        setLog("You stopped working. The teacher is still watching.");
+        return;
+      }
+      startHomework();
     });
 
     ui.toggleLight.addEventListener("click", () => {
